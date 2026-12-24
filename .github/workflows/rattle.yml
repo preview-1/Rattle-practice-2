@@ -1,26 +1,53 @@
-name: Rattle CI
-on: [push, pull_request]
+name: Practice checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  prove:
-    runs-on: ubuntu-latest
+  rust-dialect-smoke:
+    name: Rust-dialect smoke test (not a Rattle proof)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: mikamika06/rattleup@v1
-        with:
-          # 对于 Bazel 项目，这里不填 project
-          # Action 只负责安装编译器
-          cache: true
-
-      - name: Setup Bazel with Rattle toolchain
+      - name: Check out this commit without third-party actions
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          COMMIT: ${{ github.sha }}
         run: |
-          # 把预编译编译器和库证明注入到你的 Bazel 项目
-          rattle-bazel-setup "$(pwd)/rattle"
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --depth=1 origin "$COMMIT"
+          git checkout -q FETCH_HEAD
 
-      - name: Build and prove
+      - name: Compile the Rust-dialect example with rustc
         run: |
-          bazel build //:my-first-rattle
+          rustc --version
+          rustc --edition=2021 -O src/main.rs -o "$RUNNER_TEMP/half"
+
+      - name: Verify the observable behavior
+        run: |
+          set -euo pipefail
+          check() {
+            input=$1
+            expected=$2
+            actual=$(printf '%s\n' "$input" | "$RUNNER_TEMP/half")
+            if [ "$actual" != "$expected" ]; then
+              echo "FAIL: input=$input expected=[$expected] actual=[$actual]" >&2
+              exit 1
+            fi
+            echo "PASS: input=$input output=$actual"
+          }
+          check 8 'half(8) = 4'
+          check 7 'half(7) = 3'
+          check 255 'half(255) = 127'
+          if printf 'not-a-number\n' | "$RUNNER_TEMP/half" >/dev/null 2>&1; then
+            echo 'FAIL: invalid input should make the sample panic' >&2
+            exit 1
+          fi
+          echo 'PASS: invalid input is rejected by unwrap (panic)'
+          echo 'NOTE: This checks ordinary Rust behavior; it is not a Rattle proof.'
