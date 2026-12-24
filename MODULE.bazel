@@ -1,1 +1,11 @@
-bazel_dep(name = "rattle", version = "0.0.0")
+# The Rattle Bazel module lives in the `rattle/` directory of its upstream repository.
+# There is no published registry release, so pin the initial release archive and
+# point Bazel at that directory as the module root.
+bazel_dep(name = "rattle")
+
+archive_override(
+    module_name = "rattle",
+    urls = ["https://github.com/anthropics/rattle/archive/3237c1496bb7566637d2bacf51c67d8c984d4e56.tar.gz"],
+    sha256 = "4e5d430bc3da0ac290af65d97899923e08cb2941e95258d198666c8b752446f0",
+    strip_prefix = "rattle-3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle",
+)
