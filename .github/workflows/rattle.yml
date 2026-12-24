@@ -1,0 +1,26 @@
+name: Rattle CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: mikamika06/rattleup@v1
+        with:
+          # 对于 Bazel 项目，这里不填 project
+          # Action 只负责安装编译器
+          cache: true
+
+      - name: Setup Bazel with Rattle toolchain
+        run: |
+          # 把预编译编译器和库证明注入到你的 Bazel 项目
+          rattle-bazel-setup "$(pwd)/rattle"
+
+      - name: Build and prove
+        run: |
+          bazel build //:my-first-rattle
