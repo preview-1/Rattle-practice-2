@@ -24,3 +24,19 @@ fn main() {
     println!("half(0) = {}", half(0));
     println!("half(254) = {}", half(254));
 }
+
+/// 构建 crate 时会连同 `#[test]` 函数一起验证，因此这些断言本身也要通过证明检查。
+#[test]
+fn half_of_eight_is_four() {
+    assert_eq!(half(8), 4);
+}
+
+#[test]
+fn half_of_zero_is_zero() {
+    assert_eq!(half(0), 0);
+}
+
+#[test]
+fn half_of_max_even_is_127() {
+    assert_eq!(half(254), 127);
+}

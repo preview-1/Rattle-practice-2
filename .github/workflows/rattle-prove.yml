@@ -30,3 +30,14 @@ jobs:
 
       - name: Check contracts and proofs
         run: rattle-run --proved --build-only -o /tmp/half-verified verified
+
+      # 该镜像里没有 Bazel，跑不了 `bazel test`；这里改成真正执行已验证的二进制，
+      # 断言 half 在三个偶数取值上的实际输出。
+      - name: Run the verified binary and check its output
+        run: |
+          out="$(rattle-run --proved -o /tmp/half-run verified)"
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | tr -d '\r' > /tmp/half-run.out
+          grep -q '^half(8) = 4$' /tmp/half-run.out
+          grep -q '^half(0) = 0$' /tmp/half-run.out
+          grep -q '^half(254) = 127$' /tmp/half-run.out
