@@ -1,0 +1,22 @@
+/// half 接受一个 u8，返回它除以 2 的向下取整结果。
+///
+/// 合约：返回值不超过输入（`result ≤ even`）。
+///
+/// `#[total]` 表示这个函数不会 panic、并且会终止；total 代码不做 IO，
+/// 所以只能加在纯函数上，不能加在 main 上。
+#[total]
+fn half(even: u8) -> u8
+    ensures { result ≤ even }
+{
+    even / 2
+}
+
+/// 入口保留原示例的三个取值，但不读标准输入：
+/// 带 `println!` 的 main 会做 IO，必须标成 `#[unconfined]`，
+/// 因此它不能是 `#[total]`，也不能带 `ensures`。
+#[unconfined]
+fn main() {
+    println!("half(8) = {}", half(8));
+    println!("half(7) = {}", half(7));
+    println!("half(255) = {}", half(255));
+}

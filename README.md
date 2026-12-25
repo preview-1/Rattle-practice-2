@@ -3,7 +3,8 @@
 这是 `preview-1` 的 Rattle 学习仓库，当前包含一个 **Rust 方言**小程序，以及一套可实际执行的轻量 CI。
 
 > [!IMPORTANT]
-> 当前 CI 用普通 Rust 编译器 `rustc` 编译并检查程序行为，**不是 Rattle 编译器的证明检查**。通过 CI 只说明示例程序按预期运行，不代表已经完成 Rattle 形式化验证。
+> 仓库现在有两个互相独立的作业：`.github/workflows/rattle.yml` 用普通 `rustc` 检查程序行为；`.github/workflows/rattle-prove.yml` 用 Rattle 编译器对 `verified/` 里的**一条合约**做证明检查。
+> 已证明的只有 `verified/src/main.rt` 中 `half` 的那一条性质，**不是**整个程序的行为正确性，也**不是** `src/main.rs`。不要据此声称本仓库"已完成形式化验证"。
 
 ## 仓库内容
 
@@ -11,6 +12,8 @@
 |---|---|
 | [`src/main.rs`](src/main.rs) | 使用 `.rs` 后缀的 Rust 方言示例：读入一个 `u8`，输出整数除以 2 的结果 |
 | [`.github/workflows/rattle.yml`](.github/workflows/rattle.yml) | 实际可执行的 Rust 方言冒烟测试 |
+| [`verified/src/main.rt`](verified/src/main.rt) | 带 `ensures` 合约的 Rattle crate：只证明 `half` 的返回值不超过输入 |
+| [`.github/workflows/rattle-prove.yml`](.github/workflows/rattle-prove.yml) | 用 `ghcr.io/nwnuyhs/rattle:full` 镜像执行 `rattle-run --proved` 的证明检查作业 |
 | [`BUILD.bazel`](BUILD.bazel) | 为将来在受支持的 Rattle 环境中构建而保留的 `rattle_binary` 目标 |
 | [`MODULE.bazel`](MODULE.bazel) | 指向固定版本 Rattle 源码的 Bazel 模块覆盖配置（尚未在本仓库中完成构建验证） |
 
@@ -43,9 +46,40 @@ fn half(even: u8) -> u8 {
 
 这套检查验证的是示例作为普通 Rust 程序的可编译性与可观察行为。它不运行 Bazel，不构建 Rattle，也不检查任何形式化证明。
 
+## 合约证明（`verified/`）
+
+`verified/src/main.rt` 是一个独立的 Rattle crate，与 `src/main.rs` 互不影响：
+
+```rattle
+#[total]
+fn half(even: u8) -> u8
+    ensures { result ≤ even }
+{
+    even / 2
+}
+```
+
+**证明的内容**：`half` 的返回值不超过输入。这是一个真实但很弱的性质——它不保证 `half` 的数学正确性（例如不保证 `result ≡ even / 2` 本身被写对），也不拒绝奇数输入。
+
+**未被证明的内容**：`src/main.rs`（普通 Rust，无合约）、`main` 函数的行为、标准输入解析路径、以及整个仓库除这条合约之外的一切。
+
+两个语法约束值得记下来，它们是改代码时最容易踩的坑：
+
+1. `#[total]` 表示"不 panic 且会终止"，而且 **total 代码不做 IO**，所以它只能加在纯函数上；
+2. 带 `println!` 的 `main` 会做 IO，必须是 `#[unconfined]`，因此 **`main` 不能是 `#[total]`，也不能带 `ensures`**。合约只能挂在被调用的纯函数上。
+
 ## 真正的 Rattle 验证需要什么
 
 截至 2026-12-24，Anthropic 的 [`anthropics/rattle`](https://github.com/anthropics/rattle) 是研究预览版，**没有 GitHub Release 或可直接下载的官方编译器**。官方路径是在 x86-64 Linux 上从源码自举：官方说明约需 **12 核、32 GiB 内存、4–6 小时**，明显超出普通 GitHub 托管 runner 的适用范围。
+
+替代路径（本仓库 `rattle-prove.yml` 采用的）是社区的非官方镜像 [`ghcr.io/nwnuyhs/rattle`](https://github.com/nwnuyhs/rattle-docker)（2026-12-19 发布）：
+
+| 标签 | 大小 | 行为 |
+|---|---|---|
+| `latest` / `slim` | 约 90 MB | `rattle-run` 默认 `--unproved`，**跳过证明**，只有内存安全 |
+| `full` | 约 4 GB | `rattle-run --proved` 会检查合约与证明 |
+
+关于可信度，需要如实记录：该镜像**非 Anthropic 官方、未背书**；工具链来自 `rattleup` 基于官方 commit `3237c1496` 的预编译版；镜像在公开 Actions 中构建，构建时校验压缩包 SHA-256 与 `bin/rattle` 的 SHA-256（`f33002fb…47e0`），该哈希与多位开发者独立自举的结果一致（[anthropics/rattle#13](https://github.com/anthropics/rattle/issues/13)）。Rattle 本身是研究预览版且未做安全审计，这种证明不应被当作部署级的保证。
 
 此外：
 

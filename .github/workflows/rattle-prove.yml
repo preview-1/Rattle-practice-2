@@ -1,0 +1,32 @@
+name: Rattle proof check
+
+# 只检查 verified/ 这个 crate 的合约与证明，不影响 src/main.rs 的 rustc 冒烟测试。
+# 使用非官方镜像 ghcr.io/nwnuyhs/rattle:full（约 4 GB，含完整工具链）。
+
+on:
+  push:
+    paths:
+      - "verified/**"
+      - ".github/workflows/rattle-prove.yml"
+  pull_request:
+    paths:
+      - "verified/**"
+      - ".github/workflows/rattle-prove.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    name: rattle-run --proved (full image)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/nwnuyhs/rattle:full
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check contracts and proofs
+        run: rattle-run --proved --build-only -o /tmp/half-verified verified
