@@ -54,13 +54,16 @@ fn half(even: u8) -> u8 {
 ```rattle
 #[total]
 fn half(even: u8) -> u8
-    ensures { result ≤ even }
+    requires { even % 2 ≡ 0 }
+    ensures { result ≡ even / 2 }
 {
     even / 2
 }
 ```
 
-**证明的内容**：`half` 的返回值不超过输入。这是一个真实但很弱的性质——它不保证 `half` 的数学正确性（例如不保证 `result ≡ even / 2` 本身被写对），也不拒绝奇数输入。
+**证明的内容**：凡是满足前置条件的调用，返回值都精确等于输入的一半；奇数调用在编译期就被拒绝，不必等到运行期才发现 `half(7) = 3` 这种截断。
+
+**这条合约的诚实局限**：`ensures` 与函数体是同一个表达式，因此它对"实现是否写对"的约束很弱——如果有人把函数体改成 `even / 3`，后置条件会立刻失败，但这条合约本身并没有独立给出一个更强的规格（例如没有规定舍入模式、没有定义非偶数输入的行为）。真正有信息量的是 `requires`：它把定义域从"全部 u8"收窄到"偶数"，并把这个义务交给调用者。
 
 **未被证明的内容**：`src/main.rs`（普通 Rust，无合约）、`main` 函数的行为、标准输入解析路径、以及整个仓库除这条合约之外的一切。
 
@@ -77,6 +80,8 @@ fn half(even: u8) -> u8
 ▶ Run rattle-run --proved --build-only -o /tmp/half-verified verified
 /github/home/.cache/rattleup/verified-7b62135dda54101e/verified.bin
 ```
+
+上面那次通过的是旧合约（`result ≤ even`）。合约强化成 `requires { even % 2 ≡ 0 }` + `ensures { result ≡ even / 2 }` 之后，`main` 里原来调用 `half(7)`、`half(255)` 的两行必须删掉——它们不满足前置条件，会在编译期被拒绝。
 
 这条路上踩过的两个坑，按出现顺序：
 

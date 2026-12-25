@@ -1,22 +1,26 @@
-/// half 接受一个 u8，返回它除以 2 的向下取整结果。
+/// half 接受一个**偶数** u8，返回它除以 2 的结果。
 ///
-/// 合约：返回值不超过输入（`result ≤ even`）。
+/// 前置条件 `even % 2 ≡ 0`：调用者必须证明自己只传偶数，奇数调用在编译期就被拒绝。
+/// 后置条件 `result ≡ even / 2`：返回值精确等于输入的一半。
 ///
 /// `#[total]` 表示这个函数不会 panic、并且会终止；total 代码不做 IO，
 /// 所以只能加在纯函数上，不能加在 main 上。
 #[total]
 fn half(even: u8) -> u8
-    ensures { result ≤ even }
+    requires { even % 2 ≡ 0 }
+    ensures { result ≡ even / 2 }
 {
     even / 2
 }
 
-/// 入口保留原示例的三个取值，但不读标准输入：
+/// 入口只调用满足前置条件的取值（8、0、254 都是偶数）；
+/// 原来的 half(7)、half(255) 现在会在编译期被拒绝，因此不再出现在这里。
+///
 /// 带 `println!` 的 main 会做 IO，必须标成 `#[unconfined]`，
 /// 因此它不能是 `#[total]`，也不能带 `ensures`。
 #[unconfined]
 fn main() {
     println!("half(8) = {}", half(8));
-    println!("half(7) = {}", half(7));
-    println!("half(255) = {}", half(255));
+    println!("half(0) = {}", half(0));
+    println!("half(254) = {}", half(254));
 }
