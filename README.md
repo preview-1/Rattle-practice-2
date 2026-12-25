@@ -92,6 +92,31 @@ fn half(even: u8) -> u8
 
 解法就是启用 `default_tactic = auto`，由 `auto` 自行关闭这个含常数除法的目标，无需手写 AnTT 证明。
 
+### 测试
+
+`verified/src/main.rt` 里有三个 `#[test]`：`half_of_eight_is_four`、`half_of_zero_is_zero`、`half_of_max_even_is_127`。Rattle 在**构建 crate 时**连同 `#[test]` 函数一起做证明检查，所以这些 `assert_eq!` 本身也要被证明器接受——提交 `e99d789` 上这一步已通过。
+
+真正**执行**这些断言需要 `bazel test`，但本仓库使用的 `ghcr.io/nwnuyhs/rattle` 镜像基于 `debian:bookworm-slim` + 预编译 `/opt/rattle`，**不含 Bazel**，除非额外安装 Bazelisk 并承担完整工具链构建，否则跑不了。因此 CI 采用第二种办法：去掉 `--build-only`，直接运行已验证的二进制，并对输出逐行断言：
+
+```yaml
+run: |
+  out="$(rattle-run --proved -o /tmp/half-run verified)"
+  printf '%s\n' "$out" | tr -d '\r' > /tmp/half-run.out
+  grep -q '^half(8) = 4$' /tmp/half-run.out
+  grep -q '^half(0) = 0$' /tmp/half-run.out
+  grep -q '^half(254) = 127$' /tmp/half-run.out
+```
+
+实测 stdout：
+
+```
+half(8) = 4
+half(0) = 0
+half(254) = 127
+```
+
+在装有 Bazel 与完整 Rattle 工具链的环境里，等价的测试命令是 `bazel test //verified:...`。**该命令没有在本仓库 CI 中运行过**，请不要据此认为 `bazel test` 已通过。
+
 ## 真正的 Rattle 验证需要什么
 
 截至 2026-12-24，Anthropic 的 [`anthropics/rattle`](https://github.com/anthropics/rattle) 是研究预览版，**没有 GitHub Release 或可直接下载的官方编译器**。官方路径是在 x86-64 Linux 上从源码自举：官方说明约需 **12 核、32 GiB 内存、4–6 小时**，明显超出普通 GitHub 托管 runner 的适用范围。
