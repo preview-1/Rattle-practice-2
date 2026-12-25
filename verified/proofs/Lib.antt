@@ -1,0 +1,5 @@
+/// 让默认策略尝试每个证明目标。
+///
+/// half 的合约（result ≤ even，其中 result = even / 2）在编译期生成了一个
+/// returns 目标；这一行告诉证明器用 auto 去尝试它。
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
