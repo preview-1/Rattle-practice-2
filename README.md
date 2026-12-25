@@ -13,6 +13,7 @@
 | [`src/main.rs`](src/main.rs) | 使用 `.rs` 后缀的 Rust 方言示例：读入一个 `u8`，输出整数除以 2 的结果 |
 | [`.github/workflows/rattle.yml`](.github/workflows/rattle.yml) | 实际可执行的 Rust 方言冒烟测试 |
 | [`verified/src/main.rt`](verified/src/main.rt) | 带 `ensures` 合约的 Rattle crate：只证明 `half` 的返回值不超过输入 |
+| [`verified/proofs/Lib.antt`](verified/proofs/Lib.antt) | 启用 `default_tactic = auto`，让证明器关闭 `half` 的 `returns` 目标 |
 | [`.github/workflows/rattle-prove.yml`](.github/workflows/rattle-prove.yml) | 用 `ghcr.io/nwnuyhs/rattle:full` 镜像执行 `rattle-run --proved` 的证明检查作业 |
 | [`BUILD.bazel`](BUILD.bazel) | 为将来在受支持的 Rattle 环境中构建而保留的 `rattle_binary` 目标 |
 | [`MODULE.bazel`](MODULE.bazel) | 指向固定版本 Rattle 源码的 Bazel 模块覆盖配置（尚未在本仓库中完成构建验证） |
@@ -67,6 +68,24 @@ fn half(even: u8) -> u8
 
 1. `#[total]` 表示"不 panic 且会终止"，而且 **total 代码不做 IO**，所以它只能加在纯函数上；
 2. 带 `println!` 的 `main` 会做 IO，必须是 `#[unconfined]`，因此 **`main` 不能是 `#[total]`，也不能带 `ensures`**。合约只能挂在被调用的纯函数上。
+
+### 实测记录
+
+`rattle-prove` 作业在提交 `62f6d00` 上通过（约 1 分钟，其中证明检查 6 秒），`Check contracts and proofs` 步骤只有两行输出：
+
+```
+▶ Run rattle-run --proved --build-only -o /tmp/half-verified verified
+/github/home/.cache/rattleup/verified-7b62135dda54101e/verified.bin
+```
+
+这条路上踩过的两个坑，按出现顺序：
+
+1. **只写合约不写证明**：`rattle-run` 会报 `half has goals that proofs/ doesn't answer`，并打印目标
+   `⟦result ≤ even⟧ where even = args.even, result = args.even / 2`——合约被正确解析，但没有答复。
+2. **`proofs/Lib.antt` 顶层写 `///` 注释**：AnTT 把它当成声明头，报
+   `this is neither a signature ... nor a definition`。该文件只保留声明本身即可。
+
+解法就是启用 `default_tactic = auto`，由 `auto` 自行关闭这个含常数除法的目标，无需手写 AnTT 证明。
 
 ## 真正的 Rattle 验证需要什么
 
