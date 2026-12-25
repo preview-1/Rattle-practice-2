@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# 把 verified/ 这个 crate 接进 Bazel：crate 根是 src/main.rt，规格在 proofs/Lib.antt。
+# 注意：本仓库的 CI 没有 Bazel（ghcr.io/nwnuyhs/rattle 镜像基于 debian:bookworm-slim
+# 且只带预编译 /opt/rattle），所以这条规则尚未在本仓库中完成构建验证。
+rattle_binary(
+    name = "half-verified",
+    deps = ["@rattle//library/std"],
+)

@@ -14,6 +14,7 @@
 | [`.github/workflows/rattle.yml`](.github/workflows/rattle.yml) | 实际可执行的 Rust 方言冒烟测试 |
 | [`verified/src/main.rt`](verified/src/main.rt) | 带 `ensures` 合约的 Rattle crate：只证明 `half` 的返回值不超过输入 |
 | [`verified/proofs/Lib.antt`](verified/proofs/Lib.antt) | 启用 `default_tactic = auto`，让证明器关闭 `half` 的 `returns` 目标 |
+| [`verified/BUILD.bazel`](verified/BUILD.bazel) | 把 `verified/` 接进 Bazel 的 `rattle_binary` 规则（**尚未构建验证**，见下文） |
 | [`.github/workflows/rattle-prove.yml`](.github/workflows/rattle-prove.yml) | 用 `ghcr.io/nwnuyhs/rattle:full` 镜像执行 `rattle-run --proved` 的证明检查作业 |
 | [`BUILD.bazel`](BUILD.bazel) | 为将来在受支持的 Rattle 环境中构建而保留的 `rattle_binary` 目标 |
 | [`MODULE.bazel`](MODULE.bazel) | 指向固定版本 Rattle 源码的 Bazel 模块覆盖配置（尚未在本仓库中完成构建验证） |
@@ -116,6 +117,12 @@ half(254) = 127
 ```
 
 在装有 Bazel 与完整 Rattle 工具链的环境里，等价的测试命令是 `bazel test //verified:...`。**该命令没有在本仓库 CI 中运行过**，请不要据此认为 `bazel test` 已通过。
+
+### 与 Bazel 的接线
+
+`verified/BUILD.bazel` 声明了 `verified/` 这个包的 `rattle_binary` 目标（`//verified:half-verified`，依赖 `@rattle//library/std`），模块解析沿用仓库根 `MODULE.bazel` 里对 Rattle 源码归档的 pin。
+
+这条规则**尚未在本仓库中构建验证**，原因和 `bazel test` 相同：CI 用的镜像不含 Bazel，而补齐 Bazel 意味着把 Rattle 从源码自举（4–6 小时 / 12 核 / 32 GiB）。所以当前状态是「接线完成、构建未验证」，与仓库里既有的根 `BUILD.bazel` 目标处于同一状态。
 
 ## 真正的 Rattle 验证需要什么
 
