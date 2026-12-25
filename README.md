@@ -81,7 +81,7 @@ fn half(even: u8) -> u8
 /github/home/.cache/rattleup/verified-7b62135dda54101e/verified.bin
 ```
 
-上面那次通过的是旧合约（`result ≤ even`）。合约强化成 `requires { even % 2 ≡ 0 }` + `ensures { result ≡ even / 2 }` 之后，`main` 里原来调用 `half(7)`、`half(255)` 的两行必须删掉——它们不满足前置条件，会在编译期被拒绝。
+上面那次通过的是旧合约（`result ≤ even`）。合约强化成 `requires { even % 2 ≡ 0 }` + `ensures { result ≡ even / 2 }` 之后，`main` 里原来调用 `half(7)`、`half(255)` 的两行必须删掉——它们不满足前置条件，会在编译期被拒绝。强化后的合约在提交 `5fdddd5` 上同样通过（46 秒，其中证明检查 4 秒），说明 `%` 与 `≡` 被 AnTT 接受，且三个偶数调用的前置条件都能被自动证明。
 
 这条路上踩过的两个坑，按出现顺序：
 
