@@ -62,9 +62,11 @@ fn half(even: u8) -> u8 {
 1. 镜像编译的是 [`src/main.rs`](src/main.rs)，**不是** `verified/` 里那个带合约的 crate。`verified/src/main.rt` 的 `main` 不读标准输入，它只打印三条固定的 `half(...)`，作为证明链路的执行验证；把那种行为做成给使用者运行的镜像没有意义。
 2. 镜像构建用的是 `:slim` 工具链，等价于 `rattle-run` 的默认 `--unproved`：**只保证内存安全，不做合约证明检查**。合约与证明由 [`rattle-prove.yml`](.github/workflows/rattle-prove.yml) 在 `:full` 镜像里单独检查。所以「镜像构建成功」不等于「合约被证明过」，这两件事不要混为一谈。
 
-### 1. 登录 GHCR（仅私有包需要）
+### 1. 关于 GHCR 登录（当前不需要）
 
-GitHub 新建的包默认是 **private**。如果本仓库的 package 仍是私有，需要先登录；在 package 设置里改成 public 之后，下面的 `docker pull` 就可以匿名执行。
+`ghcr.io/preview-1/rattle-practice-2` 目前是 **public** 包，`docker pull` 和 `docker run` 都能匿名执行，不需要登录。
+
+只有在下面两种情况才需要登录：fork 后用自己的账号重新推送（GitHub 新建的包默认是 **private**），或者把这个包的可见性改回 private。
 
 ```bash
 # 用户名填 GitHub 用户名，密码填一个带 read:packages 权限的 PAT
