@@ -12,6 +12,9 @@
 |---|---|
 | [`src/main.rs`](src/main.rs) | 使用 `.rs` 后缀的 Rust 方言示例：读入一个 `u8`，输出整数除以 2 的结果 |
 | [`.github/workflows/rattle.yml`](.github/workflows/rattle.yml) | 实际可执行的 Rust 方言冒烟测试 |
+| [`Dockerfile`](Dockerfile) | 多阶段构建：用 Rattle 编译器把 `src/main.rs` 编成静态二进制 → `scratch` 运行，最终镜像约 300 KB |
+| [`.dockerignore`](.dockerignore) | 构建上下文排除 `.git`、CI 配置、文档、`verified/`、缓存与本机环境文件 |
+| [`.github/workflows/docker.yml`](.github/workflows/docker.yml) | 构建 amd64 镜像并推送到 GHCR |
 | [`verified/src/main.rt`](verified/src/main.rt) | 带 `ensures` 合约的 Rattle crate：只证明 `half` 的返回值不超过输入 |
 | [`verified/proofs/Lib.antt`](verified/proofs/Lib.antt) | 启用 `default_tactic = auto`，让证明器关闭 `half` 的 `returns` 目标 |
 | [`verified/BUILD.bazel`](verified/BUILD.bazel) | 把 `verified/` 接进 Bazel 的 `rattle_binary` 规则（**尚未构建验证**，见下文） |
@@ -38,6 +41,137 @@ fn half(even: u8) -> u8 {
 
 这份代码没有 `requires` / `ensures` 契约。它没有证明 `half` 的数学正确性，也不会在编译期拒绝奇数。未来若改写成带契约的纯 Rattle，可以尝试为 `half` 增加 `requires { even % 2 ≡ 0 }`，但那不属于当前已经验证的内容。
 
+## 无需配置环境：用 Docker 镜像运行
+
+镜像已发布在 GitHub Container Registry。使用者**只需要装 Docker**，不需要 Rust、Cargo、Bazel 或 Rattle 工具链。
+
+| 项目 | 值 |
+|---|---|
+| 镜像 | `ghcr.io/preview-1/rattle-practice-2` |
+| 标签 | `latest`（默认分支最新）、`vX.Y.Z`（tag）、`sha-<commit>`（可复现） |
+| 架构 | **只有 `linux/amd64`**。Rattle 编译器只有 x86-64 版本（需要 AVX2），无法产出 arm64 产物 |
+| 基础镜像 | `scratch`（空镜像，无 shell、无包管理器） |
+| 构建工具 | Rattle 编译器（`ghcr.io/nwnuyhs/rattle:slim`，按 digest 固定） |
+| 运行用户 | `65532:65532`（非 root） |
+| 端口 | 无。这是一个从标准输入读一行的命令行程序，不监听端口 |
+| 环境变量 | 无 |
+| 数据卷 | 不需要，程序不写文件 |
+
+两点需要说清楚：
+
+1. 镜像编译的是 [`src/main.rs`](src/main.rs)，**不是** `verified/` 里那个带合约的 crate。`verified/src/main.rt` 的 `main` 不读标准输入，它只打印三条固定的 `half(...)`，作为证明链路的执行验证；把那种行为做成给使用者运行的镜像没有意义。
+2. 镜像构建用的是 `:slim` 工具链，等价于 `rattle-run` 的默认 `--unproved`：**只保证内存安全，不做合约证明检查**。合约与证明由 [`rattle-prove.yml`](.github/workflows/rattle-prove.yml) 在 `:full` 镜像里单独检查。所以「镜像构建成功」不等于「合约被证明过」，这两件事不要混为一谈。
+
+### 1. 登录 GHCR（仅私有包需要）
+
+GitHub 新建的包默认是 **private**。如果本仓库的 package 仍是私有，需要先登录；在 package 设置里改成 public 之后，下面的 `docker pull` 就可以匿名执行。
+
+```bash
+# 用户名填 GitHub 用户名，密码填一个带 read:packages 权限的 PAT
+echo "$GHCR_TOKEN" | docker login ghcr.io -u preview-1 --password-stdin
+```
+
+只想拉取镜像的话，个人访问令牌只需要 `read:packages` 权限，不必给仓库写权限。
+
+### 2. 拉取并运行
+
+```bash
+docker pull ghcr.io/preview-1/rattle-practice-2:latest
+
+# 必须加 -i：程序从标准输入读取
+printf '8\n' | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest
+```
+
+输出：
+
+```
+half(8) = 4
+```
+
+其它输入：
+
+```bash
+printf '7\n'   | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest   # half(7) = 3
+printf '255\n' | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest   # half(255) = 127
+```
+
+非法输入会让程序 panic，退出码为 `101`：
+
+```bash
+printf 'not-a-number\n' | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest
+echo "exit=$?"   # exit=101
+```
+
+在 Apple Silicon 或其它 arm64 机器上，Docker 会用模拟运行这个 amd64 镜像，命令完全相同，只是多一层转译：
+
+```bash
+docker run --rm --platform linux/amd64 -i ghcr.io/preview-1/rattle-practice-2:latest
+```
+
+镜像没有该程序的参数、环境变量和挂载目录，所以 `docker run` 不需要 `-e`、`-v`、`-p`。需要从文件喂输入时用 shell 重定向即可：
+
+```bash
+echo 42 > input.txt
+docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest < input.txt   # half(42) = 21
+```
+
+### 3. 查看日志与停止容器
+
+这是一次性批处理程序，读完一行就退出，正常用法是 `--rm` + 管道，容器会自己结束。要保留容器排查时：
+
+```bash
+docker run -d -i --name rattle-b ghcr.io/preview-1/rattle-practice-2:latest
+
+echo 8 | docker attach rattle-b     # 送入输入，程序打印后退出
+
+docker logs rattle-b                # 查看标准输出
+docker logs -f rattle-b             # 持续跟随
+docker stop rattle-b                # 停止
+docker rm rattle-b                  # 删除容器
+```
+
+注意：`scratch` 镜像里没有 shell，`docker exec -it rattle-b sh` 之类命令会失败——镜像只包含那一个静态二进制。
+
+### 4. 与 Rattle-practice 一起运行（可选）
+
+本仓库与 [`preview-1/Rattle-practice`](https://github.com/preview-1/Rattle-practice) 的镜像**互不依赖**，不需要容器网络，也不需要互相访问：两者都是独立的命令行程序，各自读 `stdin` 写 `stdout`。因此没有 `depends_on`，也没有共享网络或数据卷。
+
+如果只是想把两个镜像放在一个 compose 文件里统一管理，可以这样写（保存为 `compose.yaml`）：
+
+```yaml
+services:
+  rattle-a:
+    image: ghcr.io/preview-1/rattle-practice:latest
+    stdin_open: true
+    profiles: ["tools"]
+
+  rattle-b:
+    image: ghcr.io/preview-1/rattle-practice-2:latest
+    platform: linux/amd64      # Rattle 产物只有 x86-64
+    stdin_open: true
+    profiles: ["tools"]
+```
+
+```bash
+# -T 关闭 TTY 分配，否则管道输入会被 compose 拒绝
+printf '8\n'   | docker compose run --rm -T rattle-a
+printf '255\n' | docker compose run --rm -T rattle-b
+
+docker compose logs -f        # 查看日志
+docker compose down           # 停止并清理
+```
+
+`profiles` 让这两个服务不会在 `docker compose up` 时被自动拉起——它们是需要输入的一次性命令，用 `docker compose run` 调用才符合语义。
+
+### 5. 自己构建
+
+```bash
+docker build -t rattle-practice-2:local .
+printf '8\n' | docker run --rm -i rattle-practice-2:local
+```
+
+构建只有一个阶段需要联网拉工具链镜像（约 90 MB）；镜像本身是 `scratch`，所以最终体积就是那个二进制的体积（约 300 KB）。`verified/` 被 `.dockerignore` 排除，不参与镜像构建。
+
 ## CI 实际做什么
 
 [工作流](.github/workflows/rattle.yml) 在 `push`、`pull_request` 和手动触发时运行一个 `ubuntu-24.04` 作业：
@@ -47,6 +181,8 @@ fn half(even: u8) -> u8 {
 3. 运行程序，检查输入 `8`、`7`、`255` 的输出；并确认非法输入会触发 `unwrap()` 的 panic。
 
 这套检查验证的是示例作为普通 Rust 程序的可编译性与可观察行为。它不运行 Bazel，不构建 Rattle，也不检查任何形式化证明。
+
+另有 [`.github/workflows/docker.yml`](.github/workflows/docker.yml)：在 push 到 `main`、打 `v*` 标签和手动触发时，用 `docker/build-push-action` 构建 `linux/amd64` 镜像并推送到 GHCR；`pull_request` 只构建不推送（fork 没有 `packages: write` 权限）。登录用的是 GitHub 自动注入的 `GITHUB_TOKEN`，仓库里没有任何 PAT 或密钥。镜像推送成功后，同一作业会用 `sha-<commit>` 标签把镜像拉回来，重跑三条输入断言和一条 panic 断言，确保发布的镜像与源码行为一致。这个作业**不做证明检查**，它的全部意义是产出可运行的镜像。
 
 ## 合约证明（`verified/`）
 

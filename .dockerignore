@@ -1,0 +1,30 @@
+# 版本库与 CI 配置：镜像里用不到
+.git
+.gitignore
+.github
+
+# 构建描述文件本身
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# 文档
+*.md
+docs
+
+# 合约与证明：只有 src/ 参与镜像构建，verified/ 由 rattle-prove.yml 单独检查
+verified
+
+# 本地构建产物与缓存
+target
+**/target
+*.o
+*.rlib
+
+# 本地环境文件与测试数据，禁止进入镜像
+.env
+.env.*
+*.local
+*.log
+tests
+testdata

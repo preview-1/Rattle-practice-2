@@ -1,0 +1,96 @@
+name: Build and push image
+
+# 推送 main 或打 v* 标签时构建镜像并推送到 GHCR。
+# 只用 GitHub 自动提供的 GITHUB_TOKEN，不需要任何 PAT 或仓库 Secret。
+#
+# 本镜像由 Rattle 编译器（:slim，--unproved）编译，而 Rattle 只有 x86-64 版本，
+# 所以镜像只有 linux/amd64；arm64 机器需要靠模拟运行。合约证明检查不在本工作流里，
+# 见 .github/workflows/rattle-prove.yml。
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build-and-push:
+    name: Build and push image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # pull_request 来自 fork 时没有 packages 写权限，因此只在 push 时登录
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Derive image tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,format=long
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Rattle 编译器只有 x86-64 版本，这里不能加 arm64
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 构建完再拉回来跑一遍，确认镜像里的二进制真的能按 README 描述工作
+      - name: Smoke test the pushed image
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="${IMAGE,,}:${REF}"
+
+          check() {
+            input=$1
+            expected=$2
+            actual=$(printf '%s\n' "$input" | docker run --rm -i "$image")
+            if [ "$actual" != "$expected" ]; then
+              echo "FAIL: input=$input expected=[$expected] actual=[$actual]" >&2
+              exit 1
+            fi
+            echo "PASS: input=$input output=$actual"
+          }
+
+          check 8 'half(8) = 4'
+          check 7 'half(7) = 3'
+          check 255 'half(255) = 127'
+
+          if printf 'not-a-number\n' | docker run --rm -i "$image" >/dev/null 2>&1; then
+            echo 'FAIL: invalid input should make the sample panic' >&2
+            exit 1
+          fi
+          echo 'PASS: invalid input is rejected by unwrap (panic)'
