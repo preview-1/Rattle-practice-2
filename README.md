@@ -97,11 +97,14 @@ printf '7\n'   | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest  
 printf '255\n' | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest   # half(255) = 127
 ```
 
-非法输入会让程序 panic，退出码为 `101`：
+非法输入会让程序 panic，退出码为 `132`（这个镜像是 Rattle 编出来的，panic 以 `SIGILL` 结束，即 `128 + 4`；同一份源码用 `rustc` 编出来的 `Rattle-practice` 镜像是 `101`）：
 
 ```bash
 printf 'not-a-number\n' | docker run --rm -i ghcr.io/preview-1/rattle-practice-2:latest
-echo "exit=$?"   # exit=101
+echo "exit=$?"   # exit=132
+
+# 不加 -i 时容器的 stdin 是 /dev/null，读到空串，同样 panic（exit=132）
+docker run --rm ghcr.io/preview-1/rattle-practice-2:latest
 ```
 
 在 Apple Silicon 或其它 arm64 机器上，Docker 会用模拟运行这个 amd64 镜像，命令完全相同，只是多一层转译：
